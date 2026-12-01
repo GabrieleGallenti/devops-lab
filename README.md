@@ -23,7 +23,7 @@ flowchart LR
 - [Lab 03-04: Terraform e rete](lab03-terraform/)
 - [Lab 05: Kubernetes (kind) e Helm](lab05-k8s/)
 - [Lab 06-08: GitOps, secrets, OpenShift](devops-lab/lab07-openshift/README.md)
-- [Lab 09-11: IIS, troubleshooting, script](lab09-iis/README.md)
+- Lab 09-11: IIS, troubleshooting, script (repo `lab09-iis` privato)
 - [Lab 12-13: monitoring e release](lab13-release/README.md)
 
 ## Cosa ho imparato, cosa mi ha bloccato, cosa rifarei
