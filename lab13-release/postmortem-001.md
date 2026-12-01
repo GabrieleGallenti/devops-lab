@@ -8,9 +8,11 @@ Durante il giorno 4 del lab (rilascio progressivo con Flagger) il canary di `api
 
 ## Impatto
 
-Nessuno per gli utenti. La versione stabile (`api-primary`) è rimasta in servizio per tutto il tempo e nessuna release difettosa ha ricevuto traffico. Le uniche richieste sul canary erano quelle sintetiche del load tester e i `curl` manuali di verifica. Il ritardo è stato di circa 2,5 ore sul completamento del lab.
+Nessun utente reale: è un lab e il traffico sul canary era solo quello sintetico del load tester e i `curl` manuali. La versione stabile (`api-primary`) è rimasta in servizio per tutto il tempo. Il ritardo è stato di circa 2,5 ore sul completamento del lab.
 
-Limite di questo documento: lo scenario previsto dal passo 6 (release con `/work` che risponde 500, bloccata dal canary per tasso di successo sotto il 99%) non è stato verificato. Nei log di Flagger non compare nessun rollback dovuto a `request-success-rate` sotto soglia, solo rollback dovuti a metrica assente. Non ho quindi dati di Grafana su richieste con errore 5xx da riportare qui. Va rifatto il passo 6 ora che la misura funziona, e questo documento va integrato con i numeri reali.
+Un'esposizione limitata alla release difettosa però c'è stata, e non va nascosta. La versione con `/work` che risponde 500 (`d85b11d`, scenario del passo 6) è stata promossa in prod alle 13:44 UTC (PR #25 su `gitops-config`). Flagger l'ha rilevata solo alle 14:13 e ha riavviato l'analisi tre volte (14:14, 14:15, 14:16) perché nel frattempo arrivava la correzione `d3b7f82` (PR #27, 14:15). In quei tre minuti il canary era al peso 10%, quindi circa un decimo del traffico passava dalla versione difettosa. La versione corretta ha concluso l'analisi (`Succeeded`, 14:20).
+
+Limiti di questo documento: l'analisi della versione difettosa non è mai arrivata a un esito, perché è stata sostituita prima. Nei log di Flagger non compare nessun rollback per `request-success-rate` sotto soglia, solo rollback per metrica assente. Non ho quindi numeri di Grafana su richieste con 5xx, né posso dire se il canary avrebbe annullato la release. Lo scenario del passo 6 non è stato verificato. Il cluster del lab non esiste più (container `lab-*` rimossi), quindi la verifica non si può ripetere senza ricostruirlo.
 
 ## Cronologia (UTC, 2026-12-01)
 
@@ -24,8 +26,10 @@ Limite di questo documento: lo scenario previsto dal passo 6 (release con `/work
 | 11:55 circa | Scoperto che le metriche avevano `namespace="ingress-nginx"` invece di `namespace="prod"`. Risolto con `honorLabels: true` sulla ServiceMonitor. |
 | 12:04 | Nuovo tentativo: due controlli senza valori, poi il canary avanza fino al 50%. |
 | 13:28 | Un altro rollback per metrica assente. |
-| 14:10 circa | Corretto il comando del load tester (`hey -host` al posto di `-H 'Host: ...'`). |
-| 14:13 - 14:20 | Nuova revisione, pesi 10, 20, 30, 40, 50, `Promotion completed`, `Succeeded`. |
+| 12:03 | Unita la correzione del load tester (`hey -host` al posto di `-H 'Host: ...'`, PR #23). |
+| 13:44 | Promossa in prod la release difettosa `d85b11d`, con `/work` a 500 (PR #25). |
+| 14:13 - 14:16 | Flagger rileva la nuova revisione, peso 10%, e riavvia l'analisi tre volte perché arriva la correzione `d3b7f82` (PR #27, 14:15). |
+| 14:17 - 14:20 | Pesi 20, 30, 40, 50 sulla versione corretta, `Promotion completed`, `Succeeded`. |
 
 Gli orari indicati con "circa" sono ricostruiti dalla sequenza dei comandi e non dai log, e vanno confermati.
 
