@@ -58,8 +58,8 @@ Tre problemi in cascata, nessuno nel codice dell'app:
 
 | Azione | Responsabile | Scadenza |
 |---|---|---|
-| Aggiungere `honorLabels: true` ai values di ingress-nginx in git, così non dipende da un `helm upgrade` fatto a mano | Gabriele | da definire |
-| Prima di abilitare un canary: query di prova su Prometheus (`nginx_ingress_controller_requests{namespace="prod"}` deve restituire una serie) e `hey -n 10` dal load tester con risposta `200` | Gabriele | da definire |
+| Aggiungere `honorLabels: true` ai values di ingress-nginx in git, così non dipende da un `helm upgrade` fatto a mano | Gabriele | fatto il 2026-12-02 (`lab05-k8s/ingress-values.yaml`, commit `23f9c4c`) |
+| Prima di abilitare un canary: query di prova su Prometheus (`nginx_ingress_controller_requests{namespace="prod"}` deve restituire una serie) e `hey -n 10 -c 2` dal load tester con risposta `200` (senza `-c`, `hey` rifiuta `-n 10` perché la concorrenza di default è 50) | Gabriele | eseguito il 2026-12-02 prima della promozione di `0524745`: canary `Succeeded`. Da ripetere a ogni nuovo cluster |
 | Alert su `kube_pod_status_phase{phase="Pending"}` per più di 10 minuti | Gabriele | da definire |
 | Documentare nel README del lab che gli upgrade di ingress-nginx con `hostPort` richiedono `scale 0 -> 1` oppure strategia `Recreate` | Gabriele | da definire |
 | Rifare il passo 6 (release con `/work` che risponde 500) e integrare questo post-mortem con i dati di Grafana: richieste con 5xx, tasso di successo osservato, istante del rollback | Gabriele | da definire |
