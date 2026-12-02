@@ -14,3 +14,12 @@ controller:
   extraArgs:
     publish-status-address: localhost
   watchIngressWithoutClass: true
+  # metriche per Flagger (postmortem-001): senza honorLabels la label
+  # namespace diventa "ingress-nginx" e la query del canary non trova serie
+  metrics:
+    enabled: true
+    serviceMonitor:
+      enabled: true
+      honorLabels: true
+      additionalLabels:
+        release: monitoring
