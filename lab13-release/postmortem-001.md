@@ -12,7 +12,7 @@ Nessun utente reale: è un lab e il traffico sul canary era solo quello sintetic
 
 Un'esposizione limitata alla release difettosa però c'è stata, e non va nascosta. La versione con `/work` che risponde 500 (`d85b11d`, scenario del passo 6) è stata promossa in prod alle 13:44 UTC (PR #25 su `gitops-config`). Flagger l'ha rilevata solo alle 14:13 e ha riavviato l'analisi tre volte (14:14, 14:15, 14:16) perché nel frattempo arrivava la correzione `d3b7f82` (PR #27, 14:15). In quei tre minuti il canary era al peso 10%, quindi circa un decimo del traffico passava dalla versione difettosa. La versione corretta ha concluso l'analisi (`Succeeded`, 14:20).
 
-Limiti di questo documento: l'analisi della versione difettosa non è mai arrivata a un esito, perché è stata sostituita prima. Nei log di Flagger non compare nessun rollback per `request-success-rate` sotto soglia, solo rollback per metrica assente. Non ho quindi numeri di Grafana su richieste con 5xx, né posso dire se il canary avrebbe annullato la release. Lo scenario del passo 6 non è stato verificato. Il cluster del lab non esiste più (container `lab-*` rimossi), quindi la verifica non si può ripetere senza ricostruirlo.
+Limiti di questo documento: l'analisi della versione difettosa non è mai arrivata a un esito, perché è stata sostituita prima. Nei log di Flagger non compare nessun rollback per `request-success-rate` sotto soglia, solo rollback per metrica assente. Non ho quindi numeri di Grafana su richieste con 5xx, né posso dire se il canary avrebbe annullato la release. Lo scenario del passo 6 è stato poi verificato il 2026-12-02 su un cluster ricostruito: vedi [Verifica del passo 6](#verifica-del-passo-6-2026-12-02).
 
 ## Cronologia (UTC, 2026-12-01)
 
@@ -32,6 +32,28 @@ Limiti di questo documento: l'analisi della versione difettosa non è mai arriva
 | 14:17 - 14:20 | Pesi 20, 30, 40, 50 sulla versione corretta, `Promotion completed`, `Succeeded`. |
 
 Gli orari indicati con "circa" sono ricostruiti dalla sequenza dei comandi e non dai log, e vanno confermati.
+
+## Verifica del passo 6 (2026-12-02)
+
+Cluster `lab` ricostruito, con `honorLabels: true` in git e i controlli prima del canary eseguiti. Stessa immagine difettosa `d85b11d` (`/work` risponde 500, `/health` 200, verificato con `docker run`), promossa con `promote-prod`. Orari in UTC dagli eventi del Canary. Le metriche vengono da Prometheus, la stessa fonte dei pannelli di Grafana, interrogato con `kubectl get --raw .../proxy/api/v1/query`.
+
+| Ora | Evento |
+|---|---|
+| 11:44:30 | Unita la PR #39 su `gitops-config`: tag di prod da `0524745` a `d85b11d`. |
+| 11:45:02 | `New revision detected! Scaling up api.prod`. |
+| 11:45:32 | `Starting canary analysis`, peso 10%. |
+| 11:46:32 | `no values found for nginx metric request-success-rate`: la finestra di 1 minuto della metrica non ha ancora dati. |
+| 11:47:02 | `success rate 0.00% < 99%`: tutte le richieste al canary rispondono 500. |
+| 11:47:32 | `Rolling back api.prod failed checks threshold reached 3`, `Canary failed!`. Peso a 0. |
+| 11:49 | PR #40: tag di prod riportato a `0524745`, così git e cluster coincidono. |
+
+Metriche dell'ingress di prod (`nginx_ingress_controller_requests{namespace="prod"}`):
+
+- Quota di 5xx sul totale (rate su 1 minuto): 0% alle 11:46:30, 11,2% alle 11:47:00, 9,8% alle 11:47:30, 0% alle 11:48:30. Corrisponde al 10% di traffico sul canary, che risponde sempre 500.
+- Richieste nei 4 minuti fino alle 11:48: 1904 con `200` e circa 234 con `500`.
+- Dal rilevamento della revisione al rollback: 2 minuti e 30 secondi. Esposizione: circa 2 minuti al 10% del traffico.
+
+Esito: il canary non è andato oltre il 10% e ha annullato la release, come atteso. `api-primary` è rimasto su `0524745` per tutto il tempo e `/work` di prod ha continuato a rispondere 200. Dopo la PR #40 Flagger non avvia una nuova analisi, perché il Deployment coincide con il primary (`lastAppliedSpec` uguale a `lastPromotedSpec`). La fase del Canary resta `Failed` fino al prossimo rilascio, senza effetti sul traffico.
 
 ## Causa radice
 
@@ -60,6 +82,6 @@ Tre problemi in cascata, nessuno nel codice dell'app:
 |---|---|---|
 | Aggiungere `honorLabels: true` ai values di ingress-nginx in git, così non dipende da un `helm upgrade` fatto a mano | Gabriele | fatto il 2026-12-02 (`lab05-k8s/ingress-values.yaml`, commit `23f9c4c`) |
 | Prima di abilitare un canary: query di prova su Prometheus (`nginx_ingress_controller_requests{namespace="prod"}` deve restituire una serie) e `hey -n 10 -c 2` dal load tester con risposta `200` (senza `-c`, `hey` rifiuta `-n 10` perché la concorrenza di default è 50) | Gabriele | eseguito il 2026-12-02 prima della promozione di `0524745`: canary `Succeeded`. Da ripetere a ogni nuovo cluster |
-| Alert su `kube_pod_status_phase{phase="Pending"}` per più di 10 minuti | Gabriele | da definire |
-| Documentare nel README del lab che gli upgrade di ingress-nginx con `hostPort` richiedono `scale 0 -> 1` oppure strategia `Recreate` | Gabriele | da definire |
-| Rifare il passo 6 (release con `/work` che risponde 500) e integrare questo post-mortem con i dati di Grafana: richieste con 5xx, tasso di successo osservato, istante del rollback | Gabriele | da definire |
+| Alert su `kube_pod_status_phase{phase="Pending"}` per più di 10 minuti | Gabriele | fatto il 2026-12-02: `PodPendingTooLong` in `gitops-config/infrastructure/dev/monitoring/pending-pods-rule.yaml` (PR #38) |
+| Documentare nel README del lab che gli upgrade di ingress-nginx con `hostPort` richiedono `scale 0 -> 1` oppure strategia `Recreate` | Gabriele | fatto il 2026-12-02: sezione nel [README del lab](README.md#aggiornare-ingress-nginx-con-hostport) |
+| Rifare il passo 6 (release con `/work` che risponde 500) e integrare questo post-mortem con i dati di Grafana: richieste con 5xx, tasso di successo osservato, istante del rollback | Gabriele | fatto il 2026-12-02: vedi [Verifica del passo 6](#verifica-del-passo-6-2026-12-02) |

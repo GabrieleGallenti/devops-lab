@@ -29,3 +29,19 @@ Il racconto completo del canary annullato per metrica assente è in [postmortem-
 - La patch con il tag dell'immagine aveva sostituito `replicaCount` invece di essere aggiunta, e il pod nuovo andava in `ImagePullBackOff`.
 - `helm test` non esisteva nella release finché Flux non ha ricevuto `reconcileStrategy: Revision`, e poi falliva per una NetworkPolicy senza la regola `podSelector: {}`.
 - Prod non partiva perché mancava il Namespace `prod` e il secret `db`.
+
+## Aggiornare ingress-nginx con `hostPort`
+
+Il controller usa `hostPort` 80/443 e sul nodo `ingress-ready` può girare un solo pod alla volta. Con la strategia `RollingUpdate` il pod nuovo resta `Pending` finché c'è il vecchio, e il vecchio non si ferma finché il nuovo non è pronto (causa 1 del [postmortem-001](postmortem-001.md)). Ogni `helm upgrade` che cambia il pod del controller va fatto in uno di questi due modi:
+
+```bash
+# A) dopo l'upgrade, ferma e riavvia il controller (circa 30 s senza ingress)
+kubectl -n ingress-nginx scale deploy ingress-nginx-controller --replicas=0
+kubectl -n ingress-nginx scale deploy ingress-nginx-controller --replicas=1
+
+# B) strategia Recreate, una volta per tutte
+helm upgrade ingress-nginx ingress-nginx/ingress-nginx -n ingress-nginx --reuse-values \
+  --set controller.updateStrategy.type=Recreate
+```
+
+Un upgrade che cambia solo il ServiceMonitor (per esempio `honorLabels`) non tocca il pod e non ha questo problema. L'alert `PodPendingTooLong` in `gitops-config` segnala un pod `Pending` da oltre 10 minuti.
